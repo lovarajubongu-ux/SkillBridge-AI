@@ -1,0 +1,5 @@
+.remember-row{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.remember-row .remember-label{margin:0}
+.remember-row>a{font-size:11px;color:#7656d5;font-weight:700}
+.settings-form .profile-details{margin-top:15px}
+.settings-form .profile-details label{display:block;font-size:10px;font-weight:700;margin-bottom:6px;color:#736d82}

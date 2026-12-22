@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · SkillBridge AI{% endblock %}
+{% block head %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script><link href="{{ url_for('static', filename='css/dashboard.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+<div class="app-shell dashboard-shell">
+  {% include "_dashboard_sidebar.html" %}
+  <main class="main-content dashboard-main">
+    {% include "_dashboard_topbar.html" %}
+    <div class="page-content dashboard-content">
+      <section class="reference-hero">
+        <div class="hero-copy">
+          <span class="eyebrow"><i class="fa-solid fa-sparkles"></i> YOUR AI-POWERED CAREER COMPANION</span>
+          <h1>Welcome Back, {{ current_user.full_name }}! <span class="wave">👋</span></h1>
+          <p>Your AI-Powered Career Companion</p>
+          <div class="hero-quote"><i class="fa-solid fa-quote-left"></i><div><b>Dream Big. Learn Smart.</b><br>Build a Successful Career with SkillBridge AI.<a href="{{ url_for('activities.page',module='tutor') }}" class="hero-cta">Get Started <i class="fa-solid fa-arrow-right"></i></a></div></div>
+        </div>
+        <div class="hero-robot" aria-hidden="true"><div class="robot-halo"></div><i class="fa-solid fa-robot"></i><span class="robot-cap"><i class="fa-solid fa-graduation-cap"></i></span><span class="robot-chip chip-one"><i class="fa-solid fa-code"></i></span><span class="robot-chip chip-two"><i class="fa-solid fa-lightbulb"></i></span><span class="robot-chip chip-three"><i class="fa-solid fa-chart-line"></i></span></div>
+        <div class="hero-brand"><b>SkillBridge AI</b><span>Your Bridge to a<br><strong>Better Career</strong></span><i></i></div>
+      </section>
+      <section class="summary-grid" aria-label="Student progress">
+        <article class="summary-card"><span class="summary-icon violet"><i class="fa-solid fa-graduation-cap"></i></span><div><small>Completed Topics</small><b>{{ stats.completed_topics }}{% if stats.topic_count %}<span> / {{ stats.topic_count }}</span>{% endif %}</b><em>Across your learning roadmap</em></div></article>
+        <article class="summary-card"><span class="summary-icon green"><i class="fa-solid fa-chart-simple"></i></span><div><small>Skill Readiness</small><b>{{ stats.skill_readiness }}<span>%</span></b><em>Based on your tracked skills</em></div></article>
+        <article class="summary-card"><span class="summary-icon gold"><i class="fa-solid fa-trophy"></i></span><div><small>Placement Score</small><b>{% if stats.assessment_score is not none %}{{ stats.assessment_score }}<span>%</span>{% else %}—{% endif %}</b><em>{% if stats.assessment_count %}{{ stats.assessment_count }} assessments{% else %}No assessment yet{% endif %}</em></div></article>
+        <article class="summary-card"><span class="summary-icon blue"><i class="fa-solid fa-briefcase"></i></span><div><small>Career Path</small><b class="career-stat">{{ stats.career_interest or 'Not selected' }}</b><a href="{{ url_for('learning.skills') }}">Explore paths <i class="fa-solid fa-arrow-right"></i></a></div></article>
+      </section>
+
+      <section class="dashboard-grid primary-grid">
+        <article class="dash-panel skill-panel">
+          <header class="dash-panel-heading"><div><h2><i class="fa-solid fa-chart-column"></i> Your Skill Overview</h2><small>Self-reported skill levels</small></div><a href="{{ url_for('learning.skills') }}" class="view-link">Edit <i class="fa-solid fa-arrow-up-right-from-square"></i></a></header>
+          {% if stats.skills %}<div class="skill-chart-wrap"><div class="skill-doughnut"><canvas id="skill-chart" aria-label="Chart of your tracked skill levels"></canvas><div class="doughnut-center"><b>{{ stats.skill_readiness }}%</b><small>Overall skills</small></div></div><div class="skill-legend">{% for skill in stats.skills[:5] %}<div><i style="--skill-level:{{ skill.level }}%"></i><span>{{ skill.name }}</span><b>{{ skill.level }}%</b></div>{% endfor %}</div></div>
+          {% else %}<div class="dash-empty"><i class="fa-solid fa-chart-pie"></i><b>Build your skills profile</b><p>Add your current skills to see your progress here.</p><a href="{{ url_for('learning.skills') }}">Add your skills <i class="fa-solid fa-arrow-right"></i></a></div>{% endif %}
+        </article>
+        <article class="dash-panel agent-panel">
+          <header class="dash-panel-heading"><div><h2><i class="fa-solid fa-wand-magic-sparkles"></i> AI Agent Hub</h2><small>Explore your intelligent AI agents</small></div><a href="{{ url_for('activities.page',module='tutor') }}" class="view-link">View all <i class="fa-solid fa-arrow-right"></i></a></header>
+          <div class="agent-grid dashboard-agent-grid">
+            {% set agents = [('AI Tutor','fa-graduation-cap','Learn & Practice','tutor','agent-violet'),('Career Advisor','fa-user-tie','Get Guidance','career','agent-gold'),('Skill Analyzer','fa-bullseye','Find Skill Gaps','skills','agent-cyan'),('Interview Coach','fa-comments','Mock Interviews','interview','agent-pink'),('Resume Analyzer','fa-file-lines','Improve Resume','resume','agent-purple'),('Coding Assistant','fa-code','Solve & Debug','coding','agent-indigo'),('Aptitude Trainer','fa-brain','Prepare Better','placement','agent-orange'),('Placement Guide','fa-briefcase','Get Ready','placement','agent-green')] %}
+            {% for name, icon, desc, module, color in agents %}<a class="agent-card {{ color }} searchable-card" data-search="{{ name }} {{ desc }}" href="{{ url_for('learning.skills') if module == 'skills' else url_for('activities.page',module=module) }}"><i class="fa-solid {{ icon }}"></i><b>{{ name }}</b><small>{{ desc }}</small></a>{% endfor %}
+          </div>
+        </article>
+        <article class="dash-panel roadmap-panel">
+          <header class="dash-panel-heading"><div><h2><i class="fa-solid fa-location-dot"></i> Your Learning Roadmap</h2><small>{% if stats.roadmaps %}{{ stats.roadmaps[0].title }}{% else %}Your next learning steps{% endif %}</small></div><a href="{{ url_for('learning.roadmap') }}" class="view-link">View all <i class="fa-solid fa-arrow-right"></i></a></header>
+          {% if stats.topics %}<div class="roadmap-preview">{% for topic in stats.topics[:4] %}{% set is_done = stats.progress.get(topic.id, false) %}<div class="roadmap-step {{ 'step-done' if is_done else 'step-current' if loop.first else 'step-upcoming' }}"><span class="step-marker">{% if is_done %}<i class="fa-solid fa-check"></i>{% elif loop.first %}<i class="fa-solid fa-play"></i>{% else %}<i class="fa-solid fa-lock"></i>{% endif %}</span><div><b>{{ topic.title }}</b><small>{% if is_done %}Completed{% elif loop.first %}Up next{% else %}Upcoming{% endif %}</small></div></div>{% endfor %}</div><a href="{{ url_for('learning.roadmap') }}" class="continue-link">Continue learning <i class="fa-solid fa-arrow-right"></i></a>
+          {% else %}<div class="dash-empty"><i class="fa-solid fa-route"></i><b>Your roadmap starts here</b><p>Build a sequence of milestones for your career goal.</p><a href="{{ url_for('learning.roadmap') }}">Create roadmap <i class="fa-solid fa-arrow-right"></i></a></div>{% endif %}
+        </article>
+      </section>
+
+      <section class="dashboard-grid secondary-grid">
+        <article class="dash-panel career-panel">
+          <header class="dash-panel-heading"><div><h2><i class="fa-solid fa-briefcase"></i> Career Recommendations</h2><small>Matched to your tracked skills</small></div><a href="{{ url_for('activities.page',module='career') }}" class="view-link">Explore <i class="fa-solid fa-arrow-right"></i></a></header>
+          {% if stats.skills %}<div class="career-list">{% for career in stats.career_recommendations[:3] %}<a class="career-card searchable-card" data-search="{{ career.title }} {{ career.description }}" href="{{ url_for('learning.skills',career=career.title) }}"><span class="career-symbol"><i class="fa-solid fa-code"></i></span><span class="career-info"><b>{{ career.title }}</b><small>{{ career.tracked }} of {{ career.total }} relevant skills tracked</small><span class="career-match"><i style="width:{{ career.match }}%"></i></span></span><strong>{{ career.match }}%</strong></a>{% endfor %}</div>{% else %}<div class="dash-empty compact"><p>Add skills to get career matches based on your profile.</p><a href="{{ url_for('learning.skills') }}">Track skills <i class="fa-solid fa-arrow-right"></i></a></div>{% endif %}
+        </article>
+        <article class="dash-panel analytics-panel">
+          <header class="dash-panel-heading"><div><h2><i class="fa-solid fa-chart-line"></i> Performance Analytics</h2><small>Recent assessment scores</small></div><a href="{{ url_for('activities.page',module='analytics') }}" class="view-link">View all <i class="fa-solid fa-arrow-right"></i></a></header>
+          {% if stats.assessment_values %}<div class="performance-chart"><canvas id="performance-chart" aria-label="Recent assessment scores"></canvas></div>{% else %}<div class="dash-empty compact"><i class="fa-solid fa-chart-line"></i><b>No assessment data yet</b><p>Assessment results will appear here when available.</p><a href="{{ url_for('learning.skills') }}">Review your skills <i class="fa-solid fa-arrow-right"></i></a></div>{% endif %}
+        </article>
+        <article class="dash-panel quick-panel">
+          <header class="dash-panel-heading"><div><h2><i class="fa-solid fa-bolt"></i> Quick Actions</h2><small>Jump back into your journey</small></div><a href="{{ url_for('activities.page',module='placement') }}" class="view-link">View all <i class="fa-solid fa-arrow-right"></i></a></header>
+          <div class="quick-grid">
+            <a class="quick-action searchable-card" data-search="start AI tutor ask anything" href="{{ url_for('activities.page',module='tutor') }}"><i class="fa-solid fa-message"></i><span><b>Start AI Tutor</b><small>Ask anything...</small></span></a>
+            <a class="quick-action searchable-card" data-search="take assessment skill gap" href="{{ url_for('learning.skills') }}"><i class="fa-solid fa-square-check"></i><span><b>Review Skills</b><small>Check your skill levels</small></span></a>
+            <a class="quick-action searchable-card" data-search="practice coding solve problems" href="{{ url_for('activities.page',module='coding') }}"><i class="fa-solid fa-code"></i><span><b>Practice Coding</b><small>Solve problems</small></span></a>
+            <a class="quick-action searchable-card" data-search="join mock interview practice" href="{{ url_for('activities.page',module='interview') }}"><i class="fa-solid fa-video"></i><span><b>Mock Interview</b><small>Build confidence</small></span></a>
+          </div>
+        </article>
+      </section>
+    </div>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const dashboardData = {{ chart_data|tojson }};
+if (dashboardData.skills.length) {
+  const palette = ["#7628f4", "#12c6ad", "#ff8b31", "#327aff", "#ea45d6"];
+  new Chart(document.getElementById("skill-chart"), {
+    type: "doughnut",
+    data: { labels: dashboardData.skills.slice(0, 5).map(skill => skill.name), datasets: [{ data: dashboardData.skills.slice(0, 5).map(skill => skill.level), backgroundColor: palette, borderWidth: 3, borderColor: "#fff", hoverOffset: 4 }] },
+    options: { cutout: "76%", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => `${item.label}: ${item.raw}%` } } } }
+  });
+}
+if (dashboardData.assessment_values.length) {
+  new Chart(document.getElementById("performance-chart"), {
+    type: "line",
+    data: { labels: dashboardData.assessment_labels, datasets: [{ data: dashboardData.assessment_values, borderColor: "#653aff", backgroundColor: "rgba(101,58,255,.12)", fill: true, tension: .4, pointRadius: 3, pointBackgroundColor: "#653aff" }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 100, ticks: { stepSize: 25 }, grid: { color: "rgba(95,69,166,.1)" } }, x: { grid: { display: false } } } }
+  });
+}
+</script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

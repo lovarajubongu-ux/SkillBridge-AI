@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Create account · SkillBridge AI{% endblock %}
+{% block content %}
+<main class="auth-shell"><a class="brand auth-brand" href="{{ url_for('dashboard.home') }}"><span class="brand-mark"><i class="fa-solid fa-bolt"></i></span>SkillBridge<span class="brand-ai">AI</span></a><section class="auth-card auth-card-wide"><span class="eyebrow">START YOUR JOURNEY</span><h1>Create your account.</h1><p class="muted">Set up your profile to personalize your learning.</p><form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="form-grid"><div class="field-full"><label for="full_name">Full name</label><input class="form-control" id="full_name" name="full_name" autocomplete="name" maxlength="120" required></div>
+  <div class="field-full"><label for="email">Email address</label><input class="form-control" id="email" name="email" type="email" autocomplete="email" required></div>
+  <div><label for="password">Password</label><input class="form-control" id="password" name="password" type="password" minlength="{{ config.MIN_PASSWORD_LENGTH }}" autocomplete="new-password" required><small>At least {{ config.MIN_PASSWORD_LENGTH }} characters</small></div>
+  <div><label for="confirm_password">Confirm password</label><input class="form-control" id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required></div>
+  <div><label for="college_name">College</label><input class="form-control" id="college_name" name="college_name" maxlength="180"></div>
+  <div><label for="branch">Branch</label><input class="form-control" id="branch" name="branch" maxlength="120"></div>
+  <div><label for="year_of_study">Year of study</label><select class="form-select" id="year_of_study" name="year_of_study"><option value="">Select year</option>{% for year in range(1, 9) %}<option value="{{ year }}">{{ year }}{{ 'st' if year == 1 else 'nd' if year == 2 else 'rd' if year == 3 else 'th' }} year</option>{% endfor %}</select></div>
+  <div><label for="career_interest">Career interest</label><select class="form-select" id="career_interest" name="career_interest"><option value="">Choose an interest</option><option>Full Stack Developer</option><option>Python Developer</option><option>Data Analyst</option><option>AI/ML Engineer</option><option>Java Developer</option></select></div></div>
+  <button class="btn btn-primary w-100 mt-4" type="submit">Create account <i class="fa-solid fa-arrow-right ms-2"></i></button></form><p class="auth-switch">Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a></p></section></main>
+{% endblock %}

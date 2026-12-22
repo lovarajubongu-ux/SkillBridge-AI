@@ -1,0 +1,30 @@
+{% set active_page = active|default('dashboard') %}
+<aside class="sidebar dashboard-sidebar" id="sidebar">
+  <a class="brand dashboard-brand" href="{{ url_for('dashboard.index') }}"><span class="brand-mark"><i class="fa-solid fa-graduation-cap"></i></span><span>SkillBridge AI<small>LEARN · GROW · ACHIEVE</small></span></a>
+  <button class="sidebar-close" type="button" data-sidebar-toggle aria-label="Close navigation"><i class="fa-solid fa-xmark"></i></button>
+  <nav class="side-nav" aria-label="Main navigation">
+    <a class="side-link searchable-card {{ 'active' if active_page == 'dashboard' else '' }}" data-search="Dashboard" href="{{ url_for('dashboard.index') }}"><i class="fa-solid fa-house"></i><span>Dashboard</span></a>
+    <a class="side-link searchable-card {{ 'active' if active_page == 'tutor' else '' }}" data-search="AI Tutor" href="{{ url_for('activities.page',module='tutor') }}"><i class="fa-solid fa-user-graduate"></i><span>AI Tutor</span></a>
+    <a class="side-link searchable-card {{ 'active' if active_page == 'career' else '' }}" data-search="Career Guidance" href="{{ url_for('activities.page',module='career') }}"><i class="fa-solid fa-compass"></i><span>Career Guidance</span></a>
+    <a class="side-link searchable-card {{ 'active' if active_page == 'skills' else '' }}" data-search="Skill Gap Analysis" href="{{ url_for('learning.skills') }}"><i class="fa-solid fa-bullseye"></i><span>Skill Gap Analysis</span></a>
+    <a class="side-link searchable-card {{ 'active' if active_page == 'roadmap' else '' }}" data-search="Learning Roadmap" href="{{ url_for('learning.roadmap') }}"><i class="fa-solid fa-route"></i><span>Learning Roadmap</span></a>
+    <a class="side-link searchable-card {{ 'active' if active_page == 'coding' else '' }}" data-search="Coding Practice" href="{{ url_for('activities.page',module='coding') }}"><i class="fa-solid fa-code"></i><span>Coding Practice</span></a>
+    <a class="side-link searchable-card {{ 'active' if active_page == 'interview' else '' }}" data-search="Mock Interview" href="{{ url_for('activities.page',module='interview') }}"><i class="fa-solid fa-comments"></i><span>Mock Interview</span></a>
+    <a class="side-link searchable-card {{ 'active' if active_page == 'resume' else '' }}" data-search="Resume Analyzer" href="{{ url_for('activities.page',module='resume') }}"><i class="fa-solid fa-file-lines"></i><span>Resume Analyzer</span></a>
+    <a class="side-link searchable-card {{ 'active' if active_page == 'placement' else '' }}" data-search="Placement Prep" href="{{ url_for('activities.page',module='placement') }}"><i class="fa-solid fa-briefcase"></i><span>Placement Prep</span></a>
+    <a class="side-link searchable-card {{ 'active' if active_page == 'analytics' else '' }}" data-search="Analytics" href="{{ url_for('activities.page',module='analytics') }}"><i class="fa-solid fa-chart-line"></i><span>Analytics</span></a>
+    <a class="side-link searchable-card sidebar-settings {{ 'active' if active_page == 'settings' else '' }}" data-search="Settings" href="{{ url_for('activities.page',module='settings') }}"><i class="fa-solid fa-gear"></i><span>Settings</span></a>
+  </nav>
+  <div class="sidebar-progress">
+    {% if stats is defined %}
+      <span class="progress-kicker"><i class="fa-solid fa-crown"></i> YOUR PROGRESS</span>
+      <b>{{ stats.skill_readiness }}%</b>
+      <progress class="sidebar-progress-meter" max="100" value="{{ stats.skill_readiness }}" aria-label="Skill readiness">{{ stats.skill_readiness }}%</progress>
+      <small>Keep going! Every step counts.</small>
+    {% else %}
+      <span class="progress-kicker"><i class="fa-solid fa-crown"></i> YOUR PROGRESS</span>
+      <b>Keep going!</b>
+      <small>Your next opportunity starts with consistent practice.</small>
+    {% endif %}
+  </div>
+</aside>

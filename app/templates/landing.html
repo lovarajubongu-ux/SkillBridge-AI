@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}SkillBridge AI — Your career, in progress{% endblock %}
+{% block content %}
+<main class="landing-shell">
+  <nav class="landing-nav"><a class="brand" href="{{ url_for('dashboard.home') }}"><span class="brand-mark"><i class="fa-solid fa-bolt"></i></span>SkillBridge<span class="brand-ai">AI</span></a><div><a class="nav-link" href="{{ url_for('auth.login') }}">Sign in</a><a class="btn btn-primary ms-3" href="{{ url_for('auth.register') }}">Get started <i class="fa-solid fa-arrow-right ms-2"></i></a></div></nav>
+  <section class="hero container">
+    <div class="hero-copy"><span class="eyebrow"><i class="fa-solid fa-sparkles"></i> YOUR AI-POWERED CAREER COMPANION</span><h1>Dream big.<br><span>Learn smart.</span><br>Build what's next.</h1><p>Turn your ambition into a plan. Discover your skill gaps, build a personalized roadmap, and prepare for the career you want.</p><a class="btn btn-primary btn-lg" href="{{ url_for('auth.register') }}">Start your journey <i class="fa-solid fa-arrow-right ms-2"></i></a><div class="hero-proof"><span><i class="fa-solid fa-circle-check"></i> Personalized learning</span><span><i class="fa-solid fa-circle-check"></i> One clear next step</span></div></div>
+    <div class="hero-art"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orb-core"><i class="fa-solid fa-brain"></i></div><div class="float-card float-card-top"><i class="fa-solid fa-wand-magic-sparkles"></i><div><b>AI learning companion</b><small>Ready when you are</small></div></div><div class="float-card float-card-bottom"><i class="fa-solid fa-chart-line"></i><div><b>Your next milestone</b><small>Build skills that matter</small></div></div></div>
+  </section>
+  <section class="container landing-features"><div><span class="eyebrow">YOUR BRIDGE TO WHAT'S NEXT</span><h2>One platform.<br>More possibilities.</h2></div><div class="feature-grid"><article><i class="fa-solid fa-bullseye"></i><h3>Know your strengths</h3><p>Track the skills you have and see what your target role needs.</p></article><article><i class="fa-solid fa-route"></i><h3>Find your direction</h3><p>Follow a learning roadmap that turns big goals into doable steps.</p></article><article><i class="fa-solid fa-comments"></i><h3>Practice with purpose</h3><p>Get guidance for coding, interviews, resumes, and placement prep.</p></article></div></section>
+</main>
+{% endblock %}
