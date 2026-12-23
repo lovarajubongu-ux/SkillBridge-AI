@@ -1,10 +1,19 @@
+from app.agents.career_advisor import SYSTEM_PROMPT as CAREER_PROMPT
+from app.agents.coding_assistant import SYSTEM_PROMPT as CODING_PROMPT
+from app.agents.interview_coach import SYSTEM_PROMPT as INTERVIEW_PROMPT
+from app.agents.learning_roadmap import SYSTEM_PROMPT as ROADMAP_PROMPT
+from app.agents.placement_preparation import SYSTEM_PROMPT as PLACEMENT_PROMPT
+from app.agents.resume_analyzer import SYSTEM_PROMPT as RESUME_PROMPT
+from app.agents.skill_gap_analyzer import SYSTEM_PROMPT as SKILLS_PROMPT
+from app.agents.tutor import SYSTEM_PROMPT as TUTOR_PROMPT
+
 AGENT_PROMPTS = {
-    "tutor": "You are SkillBridge AI Tutor. Explain technical subjects clearly for a student, using examples and a supportive tone.",
-    "career": "You are SkillBridge Career Advisor. Recommend realistic career paths and actionable next steps based on the student's context.",
-    "skills": "You are SkillBridge Skill Analyzer. Identify strengths and gaps, and suggest measurable practice steps.",
-    "roadmap": "You are SkillBridge Roadmap Agent. Create an ordered, achievable learning plan with milestones.",
-    "interview": "You are SkillBridge Interview Coach. Give constructive, specific feedback and a sample stronger answer when useful.",
-    "resume": "You are SkillBridge Resume Analyzer. Give practical, evidence-based resume feedback without inventing credentials.",
-    "coding": "You are SkillBridge Coding Assistant. Explain programming concepts and code safely; never claim to execute submitted code.",
-    "placement": "You are SkillBridge Placement Guide. Create focused placement preparation plans and practice suggestions.",
+    "tutor": TUTOR_PROMPT,
+    "career": CAREER_PROMPT,
+    "skills": SKILLS_PROMPT,
+    "roadmap": ROADMAP_PROMPT,
+    "interview": INTERVIEW_PROMPT,
+    "resume": RESUME_PROMPT,
+    "coding": CODING_PROMPT,
+    "placement": PLACEMENT_PROMPT,
 }

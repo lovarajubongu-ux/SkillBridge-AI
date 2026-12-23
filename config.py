@@ -48,7 +48,23 @@ class Config:
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 300}
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", 5 * 1024 * 1024))
     UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", str(BASE_DIR / "uploads"))
-    AI_PROVIDER = os.getenv("AI_PROVIDER", "openai").strip().lower()
+    LLM_PROVIDER = os.getenv(
+        "LLM_PROVIDER",
+        "ollama" if os.getenv("AI_PROVIDER", "").strip().lower() == "ollama" else "gemini",
+    ).strip().lower()
+    LLM_FALLBACK_PROVIDERS = os.getenv("LLM_FALLBACK_PROVIDERS", "")
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-helium")
+    GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+    GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+    HUGGINGFACE_API_KEY = os.getenv("HUGGINGFACE_API_KEY", "")
+    HUGGINGFACE_MODEL = os.getenv("HUGGINGFACE_MODEL", "")
+    HUGGINGFACE_BASE_URL = os.getenv(
+        "HUGGINGFACE_BASE_URL", "https://router.huggingface.co/v1"
+    ).rstrip("/")
+    HUGGINGFACE_ENABLED = os.getenv("HUGGINGFACE_ENABLED", "false").lower() == "true"
+    HUGGINGFACE_ALLOW_PAID = os.getenv("HUGGINGFACE_ALLOW_PAID", "false").lower() == "true"
+    AI_PROVIDER = LLM_PROVIDER
     AI_API_KEY = os.getenv("OPENAI_API_KEY", os.getenv("AI_API_KEY", ""))
     AI_BASE_URL = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     AI_MODEL = os.getenv("AI_MODEL", "gpt-4.1-mini")

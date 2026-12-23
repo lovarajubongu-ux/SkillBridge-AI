@@ -3,9 +3,11 @@ import os
 from flask import Flask, jsonify, render_template
 from flask_login import current_user
 from flask_wtf.csrf import CSRFError
+from sqlalchemy.exc import SQLAlchemyError
 
 from config import Config, database_engine_options
 from app.extensions import csrf, db, limiter, login_manager, migrate
+from app.services.ai_service import ai_provider_names, ai_provider_status
 
 
 def create_app(test_config=None):
@@ -51,14 +53,25 @@ def create_app(test_config=None):
 
     @app.context_processor
     def inject_template_globals():
-        local_ai = app.config.get("AI_PROVIDER") == "ollama"
-        ai_enabled = local_ai or bool(app.config.get("AI_API_KEY"))
-        ai_label = "LOCAL AI" if local_ai else ("" if ai_enabled else "DEMO MODE")
-        ai_consent_label = (
-            "I agree to process the extracted resume text with Ollama locally on this computer for feedback."
-            if local_ai else
-            "I agree to send extracted resume text to the configured AI provider for feedback."
-        )
+        ai_status = ai_provider_status()
+        local_ai = ai_status == "local"
+        ai_enabled = ai_status in {"local", "configured"}
+        ai_label = "LOCAL AI" if local_ai else ("" if ai_enabled else "AI NOT CONFIGURED")
+        providers = ai_provider_names()
+        if providers == ["ollama"]:
+            ai_consent_label = (
+                "I agree to process the extracted resume text with Ollama locally on this computer for feedback."
+            )
+        else:
+            provider_names = ", ".join(provider.title() for provider in providers)
+            data_note = (
+                " Gemini free-tier data may be used to improve Google products."
+                if "gemini" in providers else ""
+            )
+            ai_consent_label = (
+                f"I agree to send extracted resume text to {provider_names} as needed for feedback, "
+                f"subject to their terms.{data_note}"
+            )
         return {
             "student": current_user if current_user.is_authenticated else None,
             "ai_enabled": ai_enabled,
@@ -78,5 +91,14 @@ def create_app(test_config=None):
         if app.accept_mimetypes.best == "application/json":
             return jsonify(error="file_too_large", message=message), 413
         return render_template("error.html", message=message), 413
+
+    @app.errorhandler(SQLAlchemyError)
+    def database_error(_error):
+        db.session.rollback()
+        app.logger.exception("Database operation failed")
+        message = "A database operation failed. Please try again."
+        if app.accept_mimetypes.best == "application/json":
+            return jsonify(error="database_unavailable", message=message), 503
+        return render_template("error.html", message=message), 503
 
     return app

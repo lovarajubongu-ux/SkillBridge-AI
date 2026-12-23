@@ -1,18 +1,15 @@
-from pathlib import Path
-from uuid import uuid4
-
 from email_validator import EmailNotValidError, validate_email
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
-from werkzeug.utils import secure_filename
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.agents.coordinator import respond
-from app.extensions import db
+from app.extensions import db, limiter
+from app.services.ai_service import ai_provider_status
+from app.services.resume_service import analyze_resume_upload
 from app.models import (
     CodingProblem, CodingSubmission, InterviewAnswer, InterviewQuestion,
-    InterviewSession, ResumeUpload, StudentSkill, User,
+    InterviewSession, StudentSkill, User,
 )
 from app.services.career_catalog import CAREER_SKILLS
 
@@ -111,23 +108,35 @@ def save_code():
 
 @activities_bp.route("/interview/start", methods=["POST"])
 @login_required
+@limiter.limit("20 per minute")
 def start_interview():
     kind = request.form.get("interview_type", "technical")
     if kind not in {"technical", "hr", "programming", "project"}:
         flash("Choose a valid interview type.", "error")
         return redirect(url_for("activities.page", module="interview"))
+    profile = current_user.profile
+    career = profile.career_interest if profile else "my technical career goal"
+    try:
+        question_text, _mode = respond(
+            "interview",
+            f"Generate one {kind} interview question for a student preparing for {career}. "
+            "Return only the question.",
+        )
+    except RuntimeError as error:
+        flash(str(error), "error")
+        return redirect(url_for("activities.page", module="interview"))
     session = InterviewSession(user_id=current_user.id, interview_type=kind)
     db.session.add(session)
-    db.session.flush()
-    question_text = {
-        "technical": "Explain a technical concept you recently learned and how you applied it.",
-        "hr": "Tell me about a challenge you faced and how you handled it.",
-        "programming": "How would you approach solving a problem when the input size is very large?",
-        "project": "Describe a project you built, the choices you made, and what you would improve.",
-    }[kind]
-    question = InterviewQuestion(session_id=session.id, prompt=question_text)
-    db.session.add(question)
-    db.session.commit()
+    try:
+        db.session.flush()
+        question = InterviewQuestion(session_id=session.id, prompt=question_text)
+        db.session.add(question)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Interview question could not be saved")
+        flash("The interview question could not be saved. Please try again.", "error")
+        return redirect(url_for("activities.page", module="interview"))
     return render_template("module.html", title="Mock Interview", icon="fa-comments",
         description="Answer the question below, then get coaching feedback.", active="interview",
         interview_session=session, interview_question=question)
@@ -135,6 +144,7 @@ def start_interview():
 
 @activities_bp.post("/interview/answer/<int:question_id>")
 @login_required
+@limiter.limit("20 per minute")
 def answer_interview(question_id):
     question = InterviewQuestion.query.join(InterviewSession).filter(
         InterviewQuestion.id == question_id,
@@ -154,54 +164,47 @@ def answer_interview(question_id):
         return redirect(url_for("activities.page", module="interview"))
     db.session.add(InterviewAnswer(question_id=question.id, user_id=current_user.id,
                                    answer=answer_text, feedback=feedback))
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Interview feedback could not be saved")
+        flash("Your feedback could not be saved. Please try again.", "error")
+        return redirect(url_for("activities.page", module="interview"))
     return render_template("module.html", title="Mock Interview", icon="fa-comments",
         description="Your practice feedback", active="interview", feedback=feedback)
 
 
 @activities_bp.post("/resume/upload")
 @login_required
+@limiter.limit("5 per hour")
 def upload_resume():
     upload = request.files.get("resume")
     if not upload or not upload.filename:
         flash("Choose a PDF file to upload.", "error")
         return redirect(url_for("activities.page", module="resume"))
-    ai_enabled = (
-        current_app.config.get("AI_PROVIDER") == "ollama"
-        or bool(current_app.config.get("AI_API_KEY"))
-    )
+    provider_status = ai_provider_status()
+    ai_enabled = provider_status in {"local", "configured"}
     if ai_enabled and request.form.get("ai_consent") != "yes":
-        if current_app.config.get("AI_PROVIDER") == "ollama":
+        if ai_provider_status() == "local":
             flash("Confirm that you agree to process the extracted resume text locally with Ollama.", "error")
         else:
             flash("Confirm that you want the extracted resume text sent to the configured AI provider.", "error")
         return redirect(url_for("activities.page", module="resume"))
-    filename = secure_filename(upload.filename)
-    if Path(filename).suffix.lower() != ".pdf":
-        flash("Only PDF resumes are supported.", "error")
-        return redirect(url_for("activities.page", module="resume"))
-    stored_name = f"{current_user.id}-{uuid4().hex}.pdf"
-    destination = Path(current_app.config["UPLOAD_FOLDER"]) / stored_name
     try:
-        upload.save(destination)
-        reader = PdfReader(str(destination))
-        text = "\n".join(page.extract_text() or "" for page in reader.pages[:12])[:30000]
-        if not text.strip():
-            raise ValueError("The PDF contains no extractable text.")
-    except (OSError, PdfReadError, ValueError):
-        destination.unlink(missing_ok=True)
-        current_app.logger.exception("Resume PDF could not be parsed")
-        flash("Could not read this PDF. Use a valid text-based PDF and try again.", "error")
-        return redirect(url_for("activities.page", module="resume"))
-    try:
-        analysis, _mode = respond("resume", f"Review this resume text and suggest specific improvements:\n{text}")
-    except RuntimeError as error:
-        destination.unlink(missing_ok=True)
+        analysis = analyze_resume_upload(
+            upload, request.form.get("job_description", "")
+        )
+    except ValueError as error:
         flash(str(error), "error")
         return redirect(url_for("activities.page", module="resume"))
-    db.session.add(ResumeUpload(user_id=current_user.id, filename=filename,
-                                extracted_text=text, analysis=analysis))
-    db.session.commit()
+    except RuntimeError as error:
+        flash(str(error), "error")
+        return redirect(url_for("activities.page", module="resume"))
+    except SQLAlchemyError:
+        current_app.logger.exception("Resume analysis could not be saved")
+        flash("Resume analysis could not be saved. Please try again.", "error")
+        return redirect(url_for("activities.page", module="resume"))
     flash("Resume analyzed successfully.", "success")
     return render_template("module.html", title="Resume Analyzer", icon="fa-file-lines",
         description="Your resume analysis", active="resume", analysis=analysis)

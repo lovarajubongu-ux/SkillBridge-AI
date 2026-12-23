@@ -8,7 +8,6 @@ def respond(agent_type, message, context=""):
         raise ValueError("Unsupported AI agent.")
     references = retrieve_knowledge(agent_type, message)
     system_prompt = AGENT_PROMPTS[agent_type]
-    fallback_answer = None
     if references:
         reference_notes = "\n".join(
             f"- {item['title']}: {item['content']}" for item in references
@@ -20,12 +19,8 @@ def respond(agent_type, message, context=""):
             "credentials, statistics, or facts beyond the notes.\n"
             f"{reference_notes}"
         )
-        fallback_answer = "\n\n".join(
-            f"{item['title']}\n{item['content']}" for item in references
-        )
     return generate_response(
         system_prompt,
         message,
         context,
-        fallback_answer=fallback_answer,
     )

@@ -3,6 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
+from app.services.ai_service import ai_provider_status
 
 health_bp = Blueprint("health", __name__, url_prefix="/api")
 
@@ -18,13 +19,7 @@ def health():
         current_app.logger.exception("Database health check failed")
         database_status = "unavailable"
 
-    ai_provider = current_app.config.get("AI_PROVIDER", "openai")
-    if ai_provider == "ollama":
-        ai_status = "local"
-    elif current_app.config.get("AI_API_KEY"):
-        ai_status = "configured"
-    else:
-        ai_status = "demo"
+    ai_status = ai_provider_status()
     payload = {
         "status": "ok" if database_status == "connected" else "degraded",
         "database": database_status,

@@ -1,10 +1,36 @@
 import io
 from unittest.mock import Mock, patch
 
+import pytest
+from requests import HTTPError
+
 from app import create_app
 from config import database_engine_options, normalize_database_url
 from app.extensions import db
 from app.models import LearningProgress, LearningRoadmap, RoadmapTopic, User
+
+
+def make_text_pdf(text):
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    font = DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+    })
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)}),
+    })
+    content = DecodedStreamObject()
+    content.set_data(f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode())
+    page[NameObject("/Contents")] = writer._add_object(content)
+    pdf = io.BytesIO()
+    writer.write(pdf)
+    pdf.seek(0)
+    return pdf
 
 
 def test_public_auth_pages_render(client):
@@ -221,7 +247,16 @@ def test_expanded_career_catalog_is_available_in_skills_and_settings(client):
 
 def test_roadmap_progress_is_saved_and_owner_scoped(client, app, register_student):
     register_student(client)
-    client.post("/roadmap", data={"title": "Full Stack Developer"})
+    with patch(
+        "app.routes.ai.respond",
+        return_value=(
+            '{"title":"Full Stack Developer","topics":['
+            '{"title":"Python","description":"Practice fundamentals."},'
+            '{"title":"Flask","description":"Build a small API."}]}',
+            "live",
+        ),
+    ):
+        client.post("/roadmap", data={"title": "Full Stack Developer"})
     with app.app_context():
         topic = RoadmapTopic.query.first()
         topic_id = topic.id
@@ -238,13 +273,25 @@ def test_skill_levels_and_interview_answers_are_persisted(client, app):
         "password": "secure-password-123", "confirm_password": "secure-password-123",
     })
     client.post("/skills/update", data={"skill": "Python", "level": "65"})
-    started = client.post("/interview/start", data={"interview_type": "technical"})
+    with patch(
+        "app.routes.activities.respond",
+        side_effect=[
+            ("How do lists work?", "live"),
+            ("Strong feedback", "live"),
+        ],
+    ):
+        started = client.post("/interview/start", data={"interview_type": "technical"})
+        with app.app_context():
+            from app.models import InterviewQuestion
+            question_id = InterviewQuestion.query.first().id
+        response = client.post(
+            f"/interview/answer/{question_id}",
+            data={"answer": "I would explain the concept with an example."},
+        )
     assert started.status_code == 200
     with app.app_context():
         from app.models import InterviewAnswer, InterviewQuestion, StudentSkill
-        question_id = InterviewQuestion.query.first().id
         assert StudentSkill.query.first().current_level == 65
-    response = client.post(f"/interview/answer/{question_id}", data={"answer": "I would explain the concept with an example."})
     assert response.status_code == 200
     with app.app_context():
         assert InterviewAnswer.query.first().feedback
@@ -270,34 +317,25 @@ def test_coding_submission_is_saved_without_execution(client, app):
 
 
 def test_resume_upload_extracts_and_saves_text_pdf(client, app):
-    from pypdf import PdfWriter
-    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
-
     client.post("/register", data={
         "full_name": "A Student", "email": "student@example.com",
         "password": "secure-password-123", "confirm_password": "secure-password-123",
     })
-    writer = PdfWriter()
-    page = writer.add_blank_page(width=612, height=792)
-    font = DictionaryObject({
-        NameObject("/Type"): NameObject("/Font"),
-        NameObject("/Subtype"): NameObject("/Type1"),
-        NameObject("/BaseFont"): NameObject("/Helvetica"),
-    })
-    resources = DictionaryObject({
-        NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)}),
-    })
-    page[NameObject("/Resources")] = resources
-    content = DecodedStreamObject()
-    content.set_data(b"BT /F1 12 Tf 72 720 Td (Resume integration test) Tj ET")
-    page[NameObject("/Contents")] = writer._add_object(content)
-    pdf = io.BytesIO()
-    writer.write(pdf)
-    pdf.seek(0)
+    pdf = make_text_pdf("Resume integration test")
 
-    response = client.post("/resume/upload", data={
-        "resume": (pdf, "resume.pdf"),
-    }, content_type="multipart/form-data")
+    app.config.update(
+        LLM_PROVIDER="openai",
+        AI_PROVIDER="openai",
+        AI_API_KEY="test-api-key",
+    )
+    with patch(
+        "app.services.resume_service.respond",
+        return_value=("Resume feedback", "live"),
+    ):
+        response = client.post("/resume/upload", data={
+            "resume": (pdf, "resume.pdf"),
+            "ai_consent": "yes",
+        }, content_type="multipart/form-data")
     assert response.status_code == 200
     assert b"Resume analyzed successfully" in response.data
     with app.app_context():
@@ -308,16 +346,47 @@ def test_resume_upload_extracts_and_saves_text_pdf(client, app):
         assert upload.analysis
 
 
-def test_ai_endpoint_identifies_demo_mode(client):
+def test_resume_agent_api_validates_consent_and_analyzes_pdf(client, app):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    app.config.update(
+        LLM_PROVIDER="openai",
+        AI_PROVIDER="openai",
+        AI_API_KEY="test-api-key",
+    )
+    pdf = make_text_pdf("Resume integration test")
+    with patch(
+        "app.services.resume_service.respond",
+        return_value=("Resume matched the role.", "live"),
+    ) as respond:
+        response = client.post(
+            "/api/agents/resume/analyze",
+            data={
+                "resume": (pdf, "resume.pdf"),
+                "job_description": "Python developer role",
+                "ai_consent": "yes",
+            },
+            content_type="multipart/form-data",
+        )
+    assert response.status_code == 200
+    assert response.json["analysis"] == "Resume matched the role."
+    assert "Python developer role" in respond.call_args.args[1]
+    with app.app_context():
+        from app.models import ResumeUpload
+        assert ResumeUpload.query.one().analysis == "Resume matched the role."
+
+
+def test_ai_endpoint_does_not_return_a_fake_response_without_a_provider(client):
     client.post("/register", data={
         "full_name": "A Student", "email": "student@example.com",
         "password": "secure-password-123", "confirm_password": "secure-password-123",
     })
     response = client.post("/api/ai/tutor", json={"message": "Explain a loop"})
-    assert response.status_code == 200
-    assert response.json["mode"] == "demo"
-    assert "Demo mode" in response.json["answer"]
-    assert "A loop repeats a block" in response.json["answer"]
+    assert response.status_code == 503
+    assert response.json["error"] == "ai_unavailable"
+    assert "No AI provider is configured" in response.json["message"]
 
 
 def test_ai_endpoint_reuses_conversation_for_followup_messages(client):
@@ -341,6 +410,13 @@ def test_ai_endpoint_reuses_conversation_for_followup_messages(client):
     follow_up_context = respond.call_args_list[1].args[2]
     assert "Previous user: First question" in follow_up_context
     assert "Previous assistant: First reply" in follow_up_context
+    history = client.get("/api/ai/tutor/conversations")
+    assert history.status_code == 200
+    assert history.json["conversations"][0]["id"] == conversation_id
+    messages = client.get(f"/api/ai/tutor/conversations/{conversation_id}")
+    assert [item["content"] for item in messages.json["messages"]] == [
+        "First question", "First reply", "Follow-up question", "Follow-up reply",
+    ]
 
 
 def test_ai_endpoint_rejects_non_string_messages_and_payloads(client):
@@ -359,9 +435,15 @@ def test_ai_endpoint_uses_configured_openai_chat_api(client, app):
         "full_name": "A Student", "email": "student@example.com",
         "password": "secure-password-123", "confirm_password": "secure-password-123",
     })
-    app.config.update(AI_API_KEY="test-api-key", AI_MODEL="test-model")
+    app.config.update(
+        LLM_PROVIDER="openai",
+        AI_PROVIDER="openai",
+        AI_API_KEY="test-api-key",
+        AI_MODEL="test-model",
+    )
     response_payload = {"choices": [{"message": {"content": "A loop repeats a block of instructions."}}]}
     provider_response = Mock()
+    provider_response.status_code = 200
     provider_response.json.return_value = response_payload
     with patch("app.services.ai_service.requests.post", return_value=provider_response) as post:
         response = client.post("/api/ai/tutor", json={"message": "What is a loop?"})
@@ -379,12 +461,14 @@ def test_ai_endpoint_uses_local_ollama_without_api_key(client, app):
         "password": "secure-password-123", "confirm_password": "secure-password-123",
     })
     app.config.update(
+        LLM_PROVIDER="ollama",
         AI_PROVIDER="ollama",
         AI_API_KEY="",
         AI_BASE_URL="http://127.0.0.1:11434/v1",
         AI_MODEL="qwen2.5:1.5b",
     )
     provider_response = Mock()
+    provider_response.status_code = 200
     provider_response.json.return_value = {
         "choices": [{"message": {"content": "A loop repeats a block of instructions."}}]
     }
@@ -397,7 +481,208 @@ def test_ai_endpoint_uses_local_ollama_without_api_key(client, app):
     assert post.call_args.kwargs["timeout"] == (5, 180)
 
 
-def test_ai_career_agent_uses_curated_career_dataset_in_demo_mode(client):
+def test_gemini_provider_uses_server_side_key_and_current_model(client, app):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    app.config.update(
+        LLM_PROVIDER="gemini",
+        AI_PROVIDER="gemini",
+        GEMINI_API_KEY="test-gemini-key",
+        GEMINI_MODEL="gemini-helium",
+    )
+    provider_response = Mock()
+    provider_response.status_code = 200
+    provider_response.json.return_value = {
+        "candidates": [{
+            "content": {"parts": [{"text": "A generated tutor reply."}]},
+        }],
+    }
+    with patch("app.services.ai_service.requests.post", return_value=provider_response) as post:
+        response = client.post(
+            "/api/agents/tutor/chat",
+            json={"message": "Explain a loop"},
+        )
+    assert response.status_code == 200
+    assert response.json["answer"] == "A generated tutor reply."
+    assert response.json["mode"] == "live"
+    assert post.call_args.args[0].endswith("/models/gemini-helium:generateContent")
+    assert post.call_args.kwargs["headers"]["x-goog-api-key"] == "test-gemini-key"
+    assert "test-gemini-key" not in post.call_args.args[0]
+    assert post.call_args.kwargs["json"]["systemInstruction"]["parts"][0]["text"]
+
+
+def test_configured_groq_fallback_is_used_after_gemini_quota_exhaustion(client, app):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    app.config.update(
+        LLM_PROVIDER="gemini",
+        AI_PROVIDER="gemini",
+        GEMINI_API_KEY="test-gemini-key",
+        GROQ_API_KEY="test-groq-key",
+        GROQ_MODEL="openai/gpt-oss-20b",
+        LLM_FALLBACK_PROVIDERS="groq",
+    )
+    rate_limited = Mock(status_code=429, headers={"Retry-After": "0"})
+    rate_limited.raise_for_status.side_effect = HTTPError()
+    retry_limited = Mock(status_code=429, headers={"Retry-After": "0"})
+    retry_limited.raise_for_status.side_effect = HTTPError()
+    groq_response = Mock(status_code=200)
+    groq_response.json.return_value = {
+        "choices": [{"message": {"content": "Groq fallback reply."}}],
+    }
+    with patch(
+        "app.services.ai_service.requests.post",
+        side_effect=[rate_limited, retry_limited, groq_response],
+    ) as post, patch("app.services.ai_service.time.sleep"):
+        response = client.post(
+            "/api/agents/tutor/chat",
+            json={"message": "Explain a loop"},
+        )
+    assert response.status_code == 200
+    assert response.json["answer"] == "Groq fallback reply."
+    assert [call.args[0] for call in post.call_args_list] == [
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent",
+        "https://api.groq.com/openai/v1/chat/completions",
+    ]
+    assert post.call_args_list[-1].kwargs["headers"]["Authorization"] == "Bearer test-groq-key"
+
+
+def test_huggingface_paid_provider_is_not_called_without_explicit_opt_in(client, app):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    app.config.update(
+        LLM_PROVIDER="huggingface",
+        AI_PROVIDER="huggingface",
+        HUGGINGFACE_API_KEY="test-hf-key",
+        HUGGINGFACE_MODEL="some/model",
+        HUGGINGFACE_ENABLED=False,
+        HUGGINGFACE_ALLOW_PAID=False,
+    )
+    with patch("app.services.ai_service.requests.post") as post:
+        response = client.post("/api/ai/tutor", json={"message": "Explain a loop"})
+    assert response.status_code == 503
+    post.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("path", "payload", "answer"),
+    [
+        ("/api/agents/tutor/chat", {"message": "Explain recursion"}, "Generated answer."),
+        ("/api/agents/career/recommend", {"message": "Recommend a career"}, "Generated answer."),
+        ("/api/agents/skills/analyze", {"career": "Python Developer"}, "Generated answer."),
+        (
+            "/api/agents/roadmap/generate",
+            {"title": "Python Developer"},
+            '{"title":"Python Developer","topics":['
+            '{"title":"Python","description":"Practice fundamentals."},'
+            '{"title":"APIs","description":"Build a small API."}]}',
+        ),
+        (
+            "/api/agents/interview/start",
+            {"interview_type": "technical"},
+            "How would you explain a database index?",
+        ),
+        (
+            "/api/agents/coding/assist",
+            {"language": "Python", "code": "print(1)", "task": "explain"},
+            "Generated answer.",
+        ),
+        ("/api/agents/placement/generate", {"message": "Make a study plan"}, "Generated answer."),
+    ],
+)
+def test_specialized_agent_endpoints_generate_and_persist_responses(
+    client, app, path, payload, answer
+):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    with patch("app.routes.ai.respond", return_value=(answer, "live")):
+        response = client.post(path, json=payload)
+    assert response.status_code == 200
+    assert response.json["answer"] == answer
+    assert response.json["conversation_id"]
+    with app.app_context():
+        from app.models import AIConversation, AIMessage
+        assert AIConversation.query.count() == 1
+        assert AIMessage.query.count() == 2
+        if path.endswith("/roadmap/generate"):
+            assert response.json["roadmap"]["topics"][0]["title"] == "Python"
+            assert LearningRoadmap.query.count() == 1
+        elif path.endswith("/interview/start"):
+            assert response.json["interview"]["question"] == answer
+
+
+def test_skill_readiness_is_capped_and_formula_is_exposed(client, app):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    client.post("/skills/update", data={"skill": "Python", "level": "100"})
+    with patch("app.routes.ai.respond", return_value=("Skill gap analysis.", "live")):
+        response = client.post(
+            "/api/agents/skills/analyze",
+            json={"career": "Python Developer"},
+        )
+    readiness = response.json["readiness"]
+    assert readiness["score"] == 10
+    assert readiness["formula"]
+    python_skill = next(item for item in readiness["skills"] if item["name"] == "Python")
+    assert python_skill == {"name": "Python", "current": 100, "target": 70}
+
+
+def test_specialized_agent_endpoints_reject_bad_inputs_without_calling_provider(client):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    with patch("app.routes.ai.respond") as respond:
+        response = client.post(
+            "/api/agents/coding/assist",
+            json={"language": ["Python"], "code": "print(1)"},
+        )
+    assert response.status_code == 400
+    respond.assert_not_called()
+
+
+def test_interview_evaluate_api_stores_owner_scoped_feedback(client, app):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    with patch(
+        "app.routes.ai.respond",
+        side_effect=[
+            ("Explain a database index.", "live"),
+            ("Your explanation was clear; add a performance trade-off.", "live"),
+        ],
+    ):
+        started = client.post(
+            "/api/agents/interview/start",
+            json={"interview_type": "technical", "subject": "DBMS"},
+        )
+        evaluated = client.post(
+            "/api/agents/interview/evaluate",
+            json={
+                "question_id": started.json["interview"]["question_id"],
+                "answer": "An index helps find rows faster.",
+            },
+        )
+    assert evaluated.status_code == 200
+    assert evaluated.json["feedback"] == "Your explanation was clear; add a performance trade-off."
+    with app.app_context():
+        from app.models import InterviewAnswer
+        assert InterviewAnswer.query.one().feedback == evaluated.json["feedback"]
+
+
+def test_ai_career_agent_does_not_use_curated_data_as_a_fake_response(client):
     client.post("/register", data={
         "full_name": "A Student", "email": "student@example.com",
         "password": "secure-password-123", "confirm_password": "secure-password-123",
@@ -406,23 +691,21 @@ def test_ai_career_agent_uses_curated_career_dataset_in_demo_mode(client):
         "/api/ai/career",
         json={"message": "What skills does a Data Scientist need?"},
     )
-    assert response.status_code == 200
-    assert response.json["mode"] == "demo"
-    assert "Data Scientist career profile" in response.json["answer"]
-    assert "Statistics" in response.json["answer"]
+    assert response.status_code == 503
+    assert response.json["error"] == "ai_unavailable"
 
 
 def test_health_endpoint_reports_database_and_ai_configuration(client, app):
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json == {
-        "status": "ok", "database": "connected", "database_engine": "sqlite", "ai": "demo",
+        "status": "ok", "database": "connected", "database_engine": "sqlite", "ai": "unconfigured",
     }
-    app.config["AI_API_KEY"] = "test-api-key"
+    app.config["GEMINI_API_KEY"] = "test-api-key"
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json["ai"] == "configured"
-    app.config.update(AI_PROVIDER="ollama", AI_API_KEY="")
+    app.config.update(LLM_PROVIDER="ollama", AI_PROVIDER="ollama", AI_API_KEY="")
     response = client.get("/api/health")
     assert response.json["ai"] == "local"
 
@@ -459,7 +742,11 @@ def test_resume_upload_requires_consent_before_sending_to_live_ai(client, app):
         "full_name": "A Student", "email": "student@example.com",
         "password": "secure-password-123", "confirm_password": "secure-password-123",
     })
-    app.config["AI_API_KEY"] = "test-api-key"
+    app.config.update(
+        LLM_PROVIDER="openai",
+        AI_PROVIDER="openai",
+        AI_API_KEY="test-api-key",
+    )
     response = client.post("/resume/upload", data={
         "resume": (io.BytesIO(b"resume bytes"), "resume.pdf"),
     }, content_type="multipart/form-data", follow_redirects=True)
@@ -472,7 +759,7 @@ def test_resume_upload_requires_consent_for_local_ollama(client, app):
         "full_name": "A Student", "email": "student@example.com",
         "password": "secure-password-123", "confirm_password": "secure-password-123",
     })
-    app.config.update(AI_PROVIDER="ollama", AI_API_KEY="")
+    app.config.update(LLM_PROVIDER="ollama", AI_PROVIDER="ollama", AI_API_KEY="")
     response = client.post("/resume/upload", data={
         "resume": (io.BytesIO(b"resume bytes"), "resume.pdf"),
     }, content_type="multipart/form-data", follow_redirects=True)
