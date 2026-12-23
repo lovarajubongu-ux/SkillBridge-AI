@@ -10,6 +10,7 @@
   <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/auth.css') }}" rel="stylesheet">
   {% block head %}{% endblock %}
+  <link href="{{ url_for('static', filename='css/typography.css') }}" rel="stylesheet">
 </head>
 <body>
   {% with messages = get_flashed_messages(with_categories=true) %}

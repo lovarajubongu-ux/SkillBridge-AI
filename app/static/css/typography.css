@@ -1,0 +1,221 @@
+body {
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.eyebrow,
+.nav-caption {
+  font-size: 0.75rem;
+}
+
+.hero-proof,
+.feature-grid p,
+.welcome-copy p,
+.module-heading p,
+.module-panel-heading p,
+.analysis-result p {
+  font-size: 0.875rem;
+}
+
+.float-card b,
+.feature-grid h3,
+.auth-card label,
+.auth-switch,
+.profile-name b,
+.empty-state>b,
+.roadmap-mini>b,
+.module-heading p,
+.module-panel h3,
+.gap-label b,
+.roadmap-topic b,
+.chat-welcome b,
+.chat-welcome p,
+.chat-actions .btn,
+.problem-card p,
+.upload-zone b,
+.profile-details b {
+  font-size: 0.875rem;
+}
+
+.float-card small,
+.form-grid small,
+.sidebar-progress p,
+.sidebar-progress small,
+.profile-name small,
+.stat-card>span,
+.stat-card>small,
+.stat-card a,
+.empty-state p,
+.empty-state .btn,
+.skill-row>div:first-child,
+.roadmap-mini>span,
+.roadmap-mini .btn,
+.agent-card p,
+.agent-card>a,
+.module-panel-heading p,
+.readiness-card small,
+.gap-label span,
+.level-form .form-control,
+.level-form .btn,
+.roadmap-count,
+.roadmap-number,
+.roadmap-topic small,
+.chat-welcome p,
+.demo-label,
+.chat-actions small,
+.coding-toolbar label,
+.coding-toolbar select,
+.upload-zone small,
+.analysis-result p,
+.profile-details span,
+.back-link {
+  font-size: 0.75rem;
+}
+
+.side-link,
+.top-search input,
+.profile-name b,
+.text-link,
+.round-link,
+.empty-state>b,
+.empty-state .btn,
+.roadmap-mini .btn,
+.agent-card>a,
+.module-panel-heading p,
+.chat-message,
+.chat-form textarea,
+.problem-card p,
+.chat-actions .btn,
+.coding-toolbar label,
+.coding-toolbar select,
+.upload-zone b,
+.profile-details b,
+.back-link {
+  font-size: 0.8125rem;
+}
+
+.remember-row>a {
+  font-size: 0.8125rem;
+}
+
+.settings-form .profile-details label {
+  font-size: 0.8125rem;
+}
+
+.dashboard-sidebar .side-link {
+  font-size: 0.8125rem;
+}
+
+.dashboard-brand small {
+  font-size: 0.6875rem;
+}
+
+.dashboard-sidebar .progress-kicker {
+  font-size: 0.75rem;
+}
+
+.dashboard-sidebar .sidebar-progress small {
+  font-size: 0.6875rem;
+}
+
+.dashboard-search input {
+  font-size: 0.875rem;
+}
+
+.dashboard-topbar .profile-name b {
+  font-size: 0.8125rem;
+}
+
+.dashboard-topbar .profile-name small {
+  font-size: 0.75rem;
+}
+
+.hero-copy .eyebrow,
+.module-hero .eyebrow {
+  font-size: 0.6875rem;
+}
+
+.hero-copy>p,
+.module-hero p {
+  font-size: 0.9375rem;
+}
+
+.hero-quote {
+  font-size: 0.75rem;
+}
+
+.hero-quote b {
+  font-size: 0.8125rem;
+}
+
+.hero-cta,
+.summary-card a,
+.view-link,
+.continue-link,
+.dash-empty>a {
+  font-size: 0.75rem;
+}
+
+.summary-card small,
+.dash-panel-heading small,
+.doughnut-center small,
+.skill-legend>div,
+.skill-legend>div>b,
+.roadmap-step small,
+.career-info>small,
+.quick-action small,
+.dash-empty p {
+  font-size: 0.6875rem;
+}
+
+.summary-card em,
+.agent-card>small,
+.career-info>small,
+.quick-action small,
+.roadmap-step small {
+  font-size: 0.625rem;
+}
+
+.summary-card .career-stat {
+  font-size: 0.8125rem;
+}
+
+.dash-panel-heading h2 {
+  font-size: 0.9375rem;
+}
+
+.agent-card>b,
+.roadmap-step b,
+.career-info>b,
+.quick-action b,
+.dash-empty>b {
+  font-size: 0.6875rem;
+}
+
+.career-card>strong {
+  font-size: 0.75rem;
+}
+
+.module-hero-art span {
+  font-size: 0.625rem;
+}
+
+.dashboard-content .module-panel-heading p,
+.dashboard-content .module-panel>p,
+.dashboard-content .module-panel .chat-message,
+.dashboard-content .chat-message,
+.dashboard-content .chat-form textarea {
+  font-size: 0.875rem;
+}
+
+@media (max-width: 760px) {
+  .hero-copy .eyebrow,
+  .module-hero .eyebrow {
+    font-size: 0.6875rem;
+  }
+
+  .hero-copy>p,
+  .module-hero p {
+    font-size: 0.875rem;
+  }
+}

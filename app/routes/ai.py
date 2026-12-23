@@ -12,8 +12,14 @@ ai_bp = Blueprint("ai", __name__, url_prefix="/api/ai")
 @login_required
 @limiter.limit("20 per minute")
 def chat(agent_type):
-    payload = request.get_json(silent=True) or {}
-    message = payload.get("message", "").strip()
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = {}
+    message = payload.get("message")
+    if not isinstance(message, str):
+        message = ""
+    else:
+        message = message.strip()
     if not message or len(message) > 4000:
         return jsonify(error="invalid_message", message="Enter a message of up to 4,000 characters."), 400
     conversation_id = payload.get("conversation_id")

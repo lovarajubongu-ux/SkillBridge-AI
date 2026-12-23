@@ -42,6 +42,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const button = chatForm.querySelector("button");
     const message = textarea.value.trim();
     if (!message) return;
+    const requestPayload = { message };
+    if (chatForm.dataset.conversationId) {
+      requestPayload.conversation_id = chatForm.dataset.conversationId;
+    }
     appendMessage(log, message, "user");
     textarea.value = "";
     button.disabled = true;
@@ -50,10 +54,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const response = await fetch(`/api/ai/${chatForm.closest("[data-agent]").dataset.agent}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": csrf, "Accept": "application/json" },
-        body: JSON.stringify({ message }),
+        body: JSON.stringify(requestPayload),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "The request could not be completed.");
+      if (result.conversation_id) {
+        chatForm.dataset.conversationId = String(result.conversation_id);
+      }
       const modeLabel = result.mode === "demo" ? "DEMO MODE · " : result.mode === "local" ? "LOCAL AI · " : "";
       pending.textContent = `${modeLabel}${result.answer}`;
     } catch (error) {

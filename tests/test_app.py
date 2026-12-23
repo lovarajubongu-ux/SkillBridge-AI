@@ -250,6 +250,64 @@ def test_skill_levels_and_interview_answers_are_persisted(client, app):
         assert InterviewAnswer.query.first().feedback
 
 
+def test_coding_submission_is_saved_without_execution(client, app):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    source_code = 'print("practice solution")'
+    response = client.post("/coding/submit", data={
+        "language": "Python",
+        "source_code": source_code,
+    })
+    assert response.status_code == 302
+    with app.app_context():
+        from app.models import CodingSubmission
+        submission = CodingSubmission.query.one()
+        assert submission.language == "Python"
+        assert submission.source_code == source_code
+        assert "Execution is disabled" in submission.result
+
+
+def test_resume_upload_extracts_and_saves_text_pdf(client, app):
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    font = DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+    })
+    resources = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)}),
+    })
+    page[NameObject("/Resources")] = resources
+    content = DecodedStreamObject()
+    content.set_data(b"BT /F1 12 Tf 72 720 Td (Resume integration test) Tj ET")
+    page[NameObject("/Contents")] = writer._add_object(content)
+    pdf = io.BytesIO()
+    writer.write(pdf)
+    pdf.seek(0)
+
+    response = client.post("/resume/upload", data={
+        "resume": (pdf, "resume.pdf"),
+    }, content_type="multipart/form-data")
+    assert response.status_code == 200
+    assert b"Resume analyzed successfully" in response.data
+    with app.app_context():
+        from app.models import ResumeUpload
+        upload = ResumeUpload.query.one()
+        assert upload.filename == "resume.pdf"
+        assert upload.extracted_text == "Resume integration test"
+        assert upload.analysis
+
+
 def test_ai_endpoint_identifies_demo_mode(client):
     client.post("/register", data={
         "full_name": "A Student", "email": "student@example.com",
@@ -260,6 +318,40 @@ def test_ai_endpoint_identifies_demo_mode(client):
     assert response.json["mode"] == "demo"
     assert "Demo mode" in response.json["answer"]
     assert "A loop repeats a block" in response.json["answer"]
+
+
+def test_ai_endpoint_reuses_conversation_for_followup_messages(client):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    with patch("app.routes.ai.respond", side_effect=[
+        ("First reply", "demo"),
+        ("Follow-up reply", "demo"),
+    ]) as respond:
+        first = client.post("/api/ai/tutor", json={"message": "First question"})
+        conversation_id = first.json["conversation_id"]
+        second = client.post("/api/ai/tutor", json={
+            "message": "Follow-up question",
+            "conversation_id": conversation_id,
+        })
+
+    assert first.status_code == second.status_code == 200
+    assert second.json["conversation_id"] == conversation_id
+    follow_up_context = respond.call_args_list[1].args[2]
+    assert "Previous user: First question" in follow_up_context
+    assert "Previous assistant: First reply" in follow_up_context
+
+
+def test_ai_endpoint_rejects_non_string_messages_and_payloads(client):
+    client.post("/register", data={
+        "full_name": "A Student", "email": "student@example.com",
+        "password": "secure-password-123", "confirm_password": "secure-password-123",
+    })
+    for payload in ({"message": 42}, {"message": ["Explain a loop"]}, ["unexpected"]):
+        response = client.post("/api/ai/tutor", json=payload)
+        assert response.status_code == 400
+        assert response.json["error"] == "invalid_message"
 
 
 def test_ai_endpoint_uses_configured_openai_chat_api(client, app):
